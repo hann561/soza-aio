@@ -288,7 +288,9 @@ function view(room, userId) {
     const mySide = room.players[0]?.id === userId ? 'w' : (room.players[1]?.id === userId ? 'b' : null);
     const myTurn = room.status === 'playing' && mover && mover.id === userId;
     const legal = {}, promos = [];
-    if (myTurn) for (const m of legalMoves(pos)) { (legal[m.from] = legal[m.from] || []); if (!legal[m.from].includes(m.to)) legal[m.from].push(m.to); if (m.promo) promos.push(`${m.from}-${m.to}`); }
+    // Bukan giliranku: tetap kirim langkah legal (anggap giliranku) supaya bidak bisa dilihat titik jalannya, tapi tidak bisa digerakkan.
+    const preview = !myTurn && room.status === 'playing' && mySide;
+    if (myTurn || preview) for (const m of legalMoves(myTurn ? pos : { ...pos, turn: mySide, ep: null })) { (legal[m.from] = legal[m.from] || []); if (!legal[m.from].includes(m.to)) legal[m.from].push(m.to); if (m.promo) promos.push(`${m.from}-${m.to}`); }
     const run = room.status === 'playing' ? Date.now() - g.since : 0, turnSide = pos.turn;
     const clock = { w: Math.max(0, g.clock.w - (turnSide === 'w' ? run : 0)), b: Math.max(0, g.clock.b - (turnSide === 'b' ? run : 0)) };
     return {
