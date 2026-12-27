@@ -560,3 +560,11 @@ html[data-app="hub"] #app, html[data-app="ludo"] #app, html[data-app="hub"] #toh
 .mcashchip { padding: 7px 12px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.6); background: rgba(0, 0, 0, 0.25); color: #fff; font-weight: 900; font-size: 14px; }
 .mcashchip.on { background: #1f9a32; border-color: #fff; box-shadow: 0 0 10px rgba(120, 255, 140, 0.6); }
 .mcashchip:disabled:not(.on) { opacity: 0.55; }
+
+/* pemain bot */
+
+.lav.lbot { background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.25), rgba(0, 0, 0, 0.15)); }
+.lseat.lbotseat { font: inherit; cursor: pointer; }
+.lseat.lbotseat .lst { opacity: 0.85; }
+.lpanel.lrow2 { display: flex; gap: 8px; }
+.lpanel.lrow2 .lbtn { flex: 1 1 0; min-width: 0; }

@@ -144,8 +144,8 @@ const diceEl = (n, cls = '') => {
 
 function avatar(p, size) {
   const c = p && CSS[p.color] || '#6a5de0';
-  const a = h('div', { class: 'lav', style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px;background:${c}` }, (p?.name || '?').trim().charAt(0).toUpperCase());
-  if (p?.avatar) {
+  const a = h('div', { class: `lav${p?.bot ? ' lbot' : ''}`, style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px;background:${c}` }, p?.bot ? '🤖' : (p?.name || '?').trim().charAt(0).toUpperCase());
+  if (p?.avatar && !p.bot) {
     const img = h('img', { src: p.avatar, alt: '', draggable: 'false' });
     img.onerror = () => img.remove();
     a.append(img);
@@ -358,6 +358,8 @@ export function createLudo({ api, toast, sdk, onExit }) {
       const p = by[k];
       if (!p) return h('button', { class: `lseat ${k} lempty`, disabled: !you.playing, onclick: () => act('color', { color: k }) },
         h('div', { class: 'lav lempty' }, h('span', {}, '+')), h('b', {}, t('empty')), h('span', { class: 'lst' }, t('cc')[k] || ''));
+      if (p.bot) return h(you.host ? 'button' : 'div', { class: `lseat ${k} lbotseat`, title: t('rmBot'), onclick: you.host ? () => act('rmbot', { bot: p.id }) : undefined },
+        avatar(p, 64), h('b', {}, p.name), h('span', { class: 'lst' }, you.host ? t('rmBot') : t('ready')));
       return h('div', { class: `lseat ${k}` }, p.host && h('span', { class: 'lcrown', html: ICON.crown }), avatar(p, 64), h('b', {}, p.id === you.id ? t('you') : p.name), h('span', { class: 'lst' }, t('ready')));
     });
     const act1 = you.playing
@@ -367,7 +369,8 @@ export function createLudo({ api, toast, sdk, onExit }) {
       head(backBtn(() => (you.playing ? act('leave') : toLobby())), h('div', { class: 'llogo' }, gname), globeBtn()),
       h('div', { class: 'ltitle2 ltext' }, t('waitingRoom'), h('small', {}, t('playersCount', { n, m: v.max }))),
       h('div', { class: 'lseats' }, seats),
-      h('div', { class: 'lpanel' }, h('button', { class: 'lbtn blue', onclick: () => { try { sdk?.commands?.openInviteDialog?.(); } catch { /* tidak didukung */ } } }, t('invite'))),
+      h('div', { class: 'lpanel lrow2' }, h('button', { class: 'lbtn blue', onclick: () => { try { sdk?.commands?.openInviteDialog?.(); } catch { /* tidak didukung */ } } }, t('invite')),
+        you.host && n < v.max && h('button', { class: 'lbtn orange', onclick: () => act('addbot') }, t('addBot'))),
       L.game === 'monopoly' && h('div', { class: 'lcard mcashopt' }, h('b', {}, t('mStartCash')),
         h('div', { class: 'mcashchips' }, [1500, 3000, 7500, 15000, 30000, 150000].map((c0) => h('button', { class: `mcashchip${(v.opts?.cash || 1500) === c0 ? ' on' : ''}`, disabled: !you.host, onclick: () => act('opts', { opts: { cash: c0 } }) }, `$${c0.toLocaleString('en-US')}`))),
         h('small', {}, t('mStartNote'))),
