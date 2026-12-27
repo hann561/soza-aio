@@ -59,15 +59,15 @@ export function chessDraw(c, v) {
     else if (myTurn && S.prevTurn !== mine) c.play('turn', 250);
   }
   S.prevStatus = v.status; S.prevTurn = v.turnId;
-  if (!myTurn) S.sel = null;
+  if (S.sel !== null && !(st.legal[S.sel] || []).length) S.sel = null;
 
   const act = (action) => c.act('act', { action });
   const pos = (sq) => (flip ? [7 - (sq >> 3), 7 - (sq & 7)] : [sq >> 3, sq & 7]);
   const redraw = () => chessDraw(c, c.L.room);
   const tap = (sq) => {
-    if (!myTurn) return;
+    if (!side || !playing) return;
     const piece = st.board[sq];
-    if (S.sel !== null && (st.legal[S.sel] || []).includes(sq)) {
+    if (myTurn && S.sel !== null && (st.legal[S.sel] || []).includes(sq)) {
       if (st.promos.includes(`${S.sel}-${sq}`)) { S.promo = { from: S.sel, to: sq }; return redraw(); }
       const from = S.sel; S.sel = null; return act({ type: 'move', from, to: sq });
     }
