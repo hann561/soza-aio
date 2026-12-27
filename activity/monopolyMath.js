@@ -622,6 +622,75 @@ function tick(room, now, ctx) {
     return false;
 }
 
+/* ---------- bot ---------- */
+/** Petak milik `id` yang bisa dibangun / dijual / digadai / ditebus. */
+const ownedSq = (room, id) => { const out = []; for (let i = 0; i < 40; i++) if (room.g.own[i] && room.g.own[i].o === id) out.push(i); return out; };
+const mine = (room, id) => (fn) => ownedSq(room, id).find((i) => fn(i));
+
+/** Keputusan bot: { id, action } atau null. Semua langkah lewat act() biasa, jadi aturan sama seperti pemain manusia. */
+function bot(room, ids) {
+    const g = room.g;
+    if (!g || room.status !== 'playing') return null;
+    const live = ids.filter((id) => !g.out[id]);
+    if (!live.length) return null;
+
+    /* lelang: semua bot yang belum menyerah ikut menimbang */
+    if (g.phase === 'auction' && g.auction) {
+        const a = g.auction, s = bd(room).sq[a.sq];
+        for (const id of live) {
+            if (a.passed.includes(id) || a.by === id) continue;
+            const cash = g.cash[id];
+            const sameGroup = s.g ? B.GROUPS[s.g].filter((j) => g.own[j] && g.own[j].o === id).length : 0;
+            const worth = Math.round(s.p * (sameGroup ? 1.5 : 1.0));
+            const cap = Math.min(cash - 60, worth);
+            const next = a.bid ? a.bid + Math.max(10, Math.round(s.p * 0.08 / 10) * 10) : Math.max(10, Math.round(s.p * 0.4 / 10) * 10);
+            if (next <= cap && next <= cash) return { id, action: { type: 'bid', amount: next } };
+            return { id, action: { type: 'pass' } };
+        }
+        return null;
+    }
+
+    /* tawaran tukar-menukar untuk bot: ditolak */
+    if (g.trade) return live.includes(g.trade.to) ? { id: g.trade.to, action: { type: 'tradeno' } } : null;
+
+    const p = curP(room);
+    if (!p || !live.includes(p.id)) return null;
+    const id = p.id, cash = g.cash[id], find = mine(room, id);
+    const buildable = () => find((i) => canBuild(room, id, i) && cash - bd(room).sq[i].h >= 120);
+
+    switch (g.phase) {
+        case 'roll': {
+            if (g.jail[id]) {
+                if (g.free[id].length) return { id, action: { type: 'jailcard' } };
+                if (cash >= bd(room).fine + 300) return { id, action: { type: 'jailpay' } };
+            }
+            const un = find((i) => canUnmortgage(room, id, i) && cash - unmortCost(bd(room).sq[i]) >= 400);
+            if (un !== undefined) return { id, action: { type: 'unmortgage', sq: un } };
+            const b = buildable();
+            if (b !== undefined) return { id, action: { type: 'build', sq: b } };
+            return { id, action: { type: 'roll' } };
+        }
+        case 'buy': {
+            const s = bd(room).sq[g.buyFor];
+            return { id, action: { type: cash - s.p >= 50 ? 'buy' : 'decline' } };
+        }
+        case 'end': {
+            const b = buildable();
+            if (b !== undefined) return { id, action: { type: 'build', sq: b } };
+            return { id, action: { type: 'end' } };
+        }
+        case 'debt': {
+            if (!g.owed) return null;
+            const sell = find((i) => canSell(room, id, i));
+            if (sell !== undefined) return { id, action: { type: 'sell', sq: sell } };
+            const mort = find((i) => canMortgage(room, id, i));
+            if (mort !== undefined) return { id, action: { type: 'mortgage', sq: mort } };
+            return { id, action: { type: 'bankrupt' } };
+        }
+        default: return null;
+    }
+}
+
 /* ---------- tampilan untuk klien ---------- */
 function view(room, userId) {
     const g = room.g;
@@ -665,5 +734,5 @@ function setOpts(room, opts) {
 }
 
 module.exports = {
-    setOpts, meta, start, act, tick, view, onLeave, advance, rentOf, canBuild, canSell, canMortgage, canUnmortgage, liquidValue, checkTrade, MS
+    setOpts, meta, start, act, tick, bot, view, onLeave, advance, rentOf, canBuild, canSell, canMortgage, canUnmortgage, liquidValue, checkTrade, MS
 };

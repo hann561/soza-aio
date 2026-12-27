@@ -77,9 +77,15 @@ function tick(room, now, ctx) {
     return true;
 }
 
+/** Bot: giliran bot = lempar dadu. */
+function bot(room, ids) {
+    const p = room.players[room.turn];
+    return p && !p.left && ids.includes(p.id) ? { id: p.id, action: { type: 'roll' } } : null;
+}
+
 function view(room) {
     const g = room.g || {};
     return { pos: g.pos || {}, dice: g.dice || 0, diceBy: g.diceBy || null, last: g.last || null, goal: GOAL, snakes: SNAKES, ladders: LADDERS };
 }
 
-module.exports = { meta, start, act, tick, view, resolve, LADDERS, SNAKES, GOAL, IDLE_TURN_MS, AFK_AFTER, TURN_MS };
+module.exports = { meta, start, act, tick, bot, view, resolve, LADDERS, SNAKES, GOAL, IDLE_TURN_MS, AFK_AFTER, TURN_MS };

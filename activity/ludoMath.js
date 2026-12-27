@@ -50,6 +50,7 @@ function legalMoves(player, roll) {
     return out;
 }
 
+const { newBot, thinkMs } = require('./gameBots');
 const stamp = (room, now) => { room.rev = (room.rev || 0) + 1; room.updatedAt = now; };
 const setDeadline = (room, now) => {
     const p = currentPlayer(room);
@@ -268,10 +269,43 @@ function leave(room, userId, now) {
         event(room, { type: 'left', id: userId });
         if (!checkWinner(room, now) && wasTurn) nextTurn(room, now);
     }
-    if (!room.players.some((p) => !p.left)) { stamp(room, now); return { empty: true }; }
-    if (room.hostId === userId) room.hostId = room.players.find((p) => !p.left).id;
+    if (!room.players.some((p) => !p.left && !p.bot)) { stamp(room, now); return { empty: true }; } // tinggal bot = room dibuang
+    if (room.hostId === userId) room.hostId = room.players.find((p) => !p.left && !p.bot).id;
     stamp(room, now);
     return { ok: true };
+}
+
+/** Tambah / hapus bot (host, ruang tunggu). */
+function addBot(room, userId, now) {
+    if (room.hostId !== userId) return { error: 'Only the host can add a bot.' };
+    if (room.status !== 'waiting') return { error: 'The game already started.' };
+    if (room.players.length >= COLORS.length) return { error: 'This room is full.' };
+    const color = COLORS.find((c) => !room.players.some((p) => p.color === c));
+    room.players.push(newBot(room, color, { tokens: newTokens() }));
+    stamp(room, now);
+    return { ok: true };
+}
+function removeBot(room, userId, botId, now) {
+    if (room.hostId !== userId) return { error: 'Only the host can remove a bot.' };
+    if (room.status !== 'waiting') return { error: 'The game already started.' };
+    const i = room.players.findIndex((p) => p.bot && p.id === botId);
+    if (i >= 0) { room.players.splice(i, 1); stamp(room, now); }
+    return { ok: true };
+}
+
+/** Bot: lempar dadu, lalu pilih bidak dengan penilaian yang sama seperti auto-play. Dipanggil dari tick room. */
+function botStep(room, now, rng = rollDie) {
+    if (room.status !== 'playing') return false;
+    const player = currentPlayer(room);
+    if (!player || !player.bot) { room.botAt = 0; return false; }
+    if (!room.botAt) { room.botAt = now + thinkMs(); return false; }
+    if (now < room.botAt) return false;
+    room.botAt = 0;
+    player.missed = 0;
+    if (room.phase === 'roll') doRoll(room, player, now, rng);
+    else if (room.phase === 'move') { applyMove(room, player, autoPick(room, player), now); stamp(room, now); }
+    else return false;
+    return true;
 }
 
 /** Main lagi dengan pemain yang sama. */
@@ -294,5 +328,5 @@ function rematch(room, userId, now) {
 module.exports = {
     COLORS, START, TRACK, LAST_TRACK, FINISH, TURN_MS,
     rollDie, globalCell, isSafeCell, legalMoves, nextTurn,
-    createRoom, join, setColor, start, roll, move, tick, leave, rematch, playerById, currentPlayer, active
+    createRoom, join, setColor, start, roll, move, tick, botStep, addBot, removeBot, leave, rematch, playerById, currentPlayer, active
 };

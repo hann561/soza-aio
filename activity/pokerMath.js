@@ -155,6 +155,24 @@ function onLeave(room, userId, now) {
     }
 }
 
+/** Bot: stay hampir selalu; fold hanya kalau kartunya lemah (tanpa taruhan, jadi fold jarang menguntungkan). */
+function bot(room, ids) {
+    const p = room.players[room.turn];
+    if (!p || p.left || !ids.includes(p.id) || room.g.folded[p.id]) return null;
+    const g = room.g, hole = g.hole[p.id], others = alive(room).length - 1;
+    let weak;
+    if (!g.board.length) {
+        const [a, b] = hole.map(rankOf).sort((x, y) => y - x);
+        const pair = a === b, suited = hole[0][1] === hole[1][1], gap = a - b;
+        weak = !pair && a < 10 && !(suited && gap <= 3) && gap > 2;
+        return { id: p.id, action: { type: weak && Math.random() < 0.5 ? 'fold' : 'stay' } };
+    }
+    const cat = best([...hole, ...g.board]).cat;
+    weak = cat === 'high';
+    const foldP = weak ? Math.min(0.75, 0.25 + 0.15 * g.street + 0.08 * others) : 0;
+    return { id: p.id, action: { type: Math.random() < foldP ? 'fold' : 'stay' } };
+}
+
 function view(room, userId) {
     const g = room.g;
     if (!g) return {};
@@ -171,4 +189,4 @@ function view(room, userId) {
     };
 }
 
-module.exports = { meta, start, act, tick, view, onLeave, advance, best, eval5, cmp, buildDeck, TURN_MS };
+module.exports = { meta, start, act, tick, bot, view, onLeave, advance, best, eval5, cmp, buildDeck, TURN_MS };

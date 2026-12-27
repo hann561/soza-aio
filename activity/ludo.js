@@ -50,7 +50,7 @@ function mount(api, ctx) {
     const summary = (room) => ({
         id: room.id, name: room.name, status: room.status, max: L.COLORS.length,
         host: room.players.find((p) => p.id === room.hostId)?.name || '',
-        players: room.players.filter((p) => !p.left).map((p) => ({ name: p.name, color: p.color, avatar: p.avatar }))
+        players: room.players.filter((p) => !p.left).map((p) => ({ name: p.name, color: p.color, avatar: p.avatar, bot: !!p.bot }))
     });
 
     function view(room, userId) {
@@ -65,7 +65,7 @@ function mount(api, ctx) {
             legal: myTurn && room.phase === 'move' ? room.legal : [],
             ttl: room.deadline ? Math.max(0, room.deadline - now) : 0,
             winner: room.winner, last: room.last,
-            players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, tokens: p.tokens, left: p.left, host: p.id === room.hostId })),
+            players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, tokens: p.tokens, left: p.left, host: p.id === room.hostId, bot: !!p.bot })),
             you: { id: userId, color: mine?.color || null, host: room.hostId === userId, playing: !!mine },
             max: L.COLORS.length
         };
@@ -140,6 +140,8 @@ function mount(api, ctx) {
     action('start', (room, req, now) => L.start(room, req.user.id, now));
     action('roll', (room, req, now) => L.roll(room, req.user.id, now));
     action('move', (room, req, now) => L.move(room, req.user.id, Number(req.body?.token), now));
+    action('addbot', (room, req, now) => L.addBot(room, req.user.id, now));
+    action('rmbot', (room, req, now) => L.removeBot(room, req.user.id, clip(req.body?.bot, 64), now));
     action('rematch', (room, req, now) => L.rematch(room, req.user.id, now));
 
     // Waktu giliran habis -> dimainkan otomatis; bersihkan room lama
@@ -147,12 +149,12 @@ function mount(api, ctx) {
         const now = Date.now();
         for (const room of [...rooms.values()]) {
             try {
-                if (room.status === 'playing') L.tick(room, now);
+                if (room.status === 'playing' && !L.botStep(room, now)) L.tick(room, now);
                 const idle = now - room.updatedAt;
                 if ((room.status === 'waiting' && idle > WAITING_TTL)
                     || (room.status === 'playing' && idle > PLAYING_TTL)
                     || (room.status === 'finished' && now - (room.finishedAt || room.updatedAt) > FINISHED_TTL)
-                    || !room.players.some((p) => !p.left)) drop(room);
+                    || !room.players.some((p) => !p.left && !p.bot)) drop(room);
             } catch (error) {
                 console.error('[LUDO] tick failed:', error.message);
                 drop(room);

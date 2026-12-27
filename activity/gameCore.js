@@ -7,6 +7,8 @@
  *   tick(room, now, ctx) -> boolean, view(room, userId), (opsional) onLeave(room, userId, now, ctx)
  */
 
+const bots = require('./gameBots');
+
 const stamp = (room, now) => { room.rev = (room.rev || 0) + 1; room.updatedAt = now; };
 const active = (room) => room.players.filter((p) => !p.left);
 const playerById = (room, id) => room.players.find((p) => p.id === id && !p.left) || null;
@@ -92,8 +94,53 @@ function act(engine, room, userId, action, now) {
     return { ok: true };
 }
 
+/** Tambah bot (hanya host, di ruang tunggu). */
+function addBot(engine, room, userId, now) {
+    if (room.hostId !== userId) return { error: 'Only the host can add a bot.' };
+    if (room.status !== 'waiting') return { error: 'The game already started.' };
+    if (active(room).length >= engine.meta.max) return { error: 'This room is full.' };
+    const free = engine.meta.colors.find((c) => !active(room).some((p) => p.color === c));
+    room.players.push(bots.newBot(room, free));
+    stamp(room, now);
+    return { ok: true };
+}
+
+function removeBot(room, userId, botId, now) {
+    if (room.hostId !== userId) return { error: 'Only the host can remove a bot.' };
+    if (room.status !== 'waiting') return { error: 'The game already started.' };
+    const i = room.players.findIndex((p) => p.bot && p.id === botId);
+    if (i < 0) return { ok: true };
+    room.players.splice(i, 1);
+    stamp(room, now);
+    return { ok: true };
+}
+
+/** Giliran bot: tunggu jeda berpikir, lalu jalankan langkahnya lewat engine.act (aturan sama seperti manusia). */
+function botStep(engine, room, now) {
+    if (!engine.bot || (room.botErr || 0) >= 3) return false; // 3x gagal beruntun: serahkan ke timeout biasa
+    const ids = bots.botIds(room);
+    if (!ids.length) return false;
+    // Keputusan dihitung sekali per keadaan room (rev) lalu ditunda sebentar; kalau room berubah dihitung ulang.
+    let plan = room.botPlan;
+    if (!plan || plan.rev !== room.rev) {
+        const dec = engine.bot(room, ids, now);
+        if (!dec) { room.botPlan = null; room.botAt = 0; return false; }
+        room.botPlan = { d: dec, rev: room.rev };
+        room.botAt = now + bots.thinkMs();
+        return false;
+    }
+    if (now < room.botAt) return false;
+    const d = plan.d;
+    room.botPlan = null; room.botAt = 0;
+    const out = engine.act(room, d.id, d.action || {}, now, makeCtx(engine));
+    if (out?.error) { console.error(`[BOT] ${engine.meta.id}: ${out.error}`); room.botErr = (room.botErr || 0) + 1; return false; }
+    room.botErr = 0;
+    return true;
+}
+
 function tick(engine, room, now) {
     if (room.status !== 'playing') return false;
+    if (botStep(engine, room, now)) { stamp(room, now); return true; }
     const changed = engine.tick(room, now, makeCtx(engine));
     if (changed) stamp(room, now);
     return !!changed;
@@ -113,8 +160,8 @@ function leave(engine, room, userId, now) {
         if (left.length <= 1) { if (left[0]) finish(room, left[0].id, now); else finish(room, null, now); }
         else if (wasTurn) { if (engine.advance) engine.advance(room, now, makeCtx(engine)); else nextTurn(room, now, engine.meta.turnMs); }
     }
-    if (!active(room).length) { stamp(room, now); return { empty: true }; }
-    if (room.hostId === userId) room.hostId = active(room)[0].id;
+    if (!bots.humans(room).length) { stamp(room, now); return { empty: true }; }
+    if (room.hostId === userId || !playerById(room, room.hostId) || playerById(room, room.hostId).bot) room.hostId = bots.humans(room)[0].id;
     stamp(room, now);
     return { ok: true };
 }
@@ -136,11 +183,11 @@ function view(engine, room, userId, now) {
         id: room.id, game: room.game, name: room.name, status: room.status, hostId: room.hostId, rev: room.rev,
         turnId: turn && !turn.left ? turn.id : null,
         ttl: room.deadline ? Math.max(0, room.deadline - now) : 0, winner: room.winner,
-        players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, left: p.left, host: p.id === room.hostId })),
+        players: room.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, left: p.left, host: p.id === room.hostId, bot: !!p.bot })),
         you: { id: userId, color: mine?.color || null, host: room.hostId === userId, playing: !!mine },
         min: engine.meta.min, max: engine.meta.max, colors: engine.meta.colors, opts: room.opts || null,
         state: engine.view(room, userId)
     };
 }
 
-module.exports = { createRoom, join, setColor, setOpts, start, act, tick, leave, rematch, view, playerById, active };
+module.exports = { createRoom, join, setColor, setOpts, start, act, tick, leave, rematch, view, playerById, active, addBot, removeBot };

@@ -194,6 +194,27 @@ function onLeave(room, userId) {
     if (room.players[room.turn]?.id === userId) g.drawn = null;
 }
 
+/** Bot: mainkan kartu terbaik yang cocok (aksi dulu kalau lawan hampir habis), wild disimpan; tidak ada = ambil kartu. */
+function bot(room, ids) {
+    const p = room.players[room.turn];
+    if (!p || p.left || !ids.includes(p.id)) return null;
+    const g = room.g, hand = g.hands[p.id] || [], top = g.discard[g.discard.length - 1];
+    const wildColor = (card) => { const rest = hand.slice(); rest.splice(rest.indexOf(card), 1); return bestColor(rest.length ? rest : hand); };
+    if (g.drawn) return { id: p.id, action: { type: 'play', card: g.drawn, color: wildColor(g.drawn) } };
+    const options = hand.filter((c) => canPlay(c, top, g.color));
+    if (!options.length) return { id: p.id, action: { type: 'draw' } };
+    const nextHand = (g.hands[room.players[nextIdx(room)]?.id] || []).length;
+    const score = (c) => {
+        if (isWild(c)) return c === 'w4' ? (nextHand <= 2 || hand.length <= 3 ? 5 : 0.4) : 0.8;
+        const v = val(c);
+        if (v === 'D' || v === 'S' || v === 'R') return (nextHand <= 3 ? 6 : 3) + (c[0] === g.color ? 0.2 : 0);
+        return 2 + Number(v) / 20 + (c[0] === g.color ? 0.3 : 0);
+    };
+    options.sort((a, b) => score(b) - score(a));
+    const card = options[0];
+    return { id: p.id, action: isWild(card) ? { type: 'play', card, color: wildColor(card) } : { type: 'play', card } };
+}
+
 const ORDER = { r: 0, y: 1, g: 2, b: 3, w: 4 };
 function view(room, userId) {
     const g = room.g;
@@ -208,4 +229,4 @@ function view(room, userId) {
     return { hand, playable, top, color: g.color, dir: g.dir, deck: g.deck.length, counts, canPass: !!(myTurn && g.drawn), last: g.last };
 }
 
-module.exports = { meta, start, act, tick, view, onLeave, advance, canPlay, buildDeck, TURN_MS };
+module.exports = { meta, start, act, tick, bot, view, onLeave, advance, canPlay, buildDeck, TURN_MS };

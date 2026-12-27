@@ -7,6 +7,7 @@
 
 const crypto = require('crypto');
 const core = require('./gameCore');
+const { humans } = require('./gameBots');
 
 const ENGINES = { snakes: require('./snakesMath'), uno: require('./unoMath'), chess: require('./chessMath'), poker: require('./pokerMath'), monopoly: require('./monopolyMath') };
 
@@ -38,7 +39,7 @@ function mount(api, ctx, engines = ENGINES) {
     const summary = (room, engine) => ({
         id: room.id, name: room.name, status: room.status, max: engine.meta.max,
         host: room.players.find((p) => p.id === room.hostId)?.name || '',
-        players: core.active(room).map((p) => ({ name: p.name, color: p.color, avatar: p.avatar }))
+        players: core.active(room).map((p) => ({ name: p.name, color: p.color, avatar: p.avatar, bot: !!p.bot }))
     });
 
     for (const [game, engine] of Object.entries(engines)) {
@@ -100,6 +101,8 @@ function mount(api, ctx, engines = ENGINES) {
         action('opts', (room, req, now) => core.setOpts(engine, room, req.user.id, req.body?.opts, now));
         action('start', (room, req, now) => core.start(engine, room, req.user.id, now));
         action('act', (room, req, now) => core.act(engine, room, req.user.id, { ...(req.body?.action || {}) }, now));
+        action('addbot', (room, req, now) => core.addBot(engine, room, req.user.id, now));
+        action('rmbot', (room, req, now) => core.removeBot(room, req.user.id, clip(req.body?.bot, 64), now));
         action('rematch', (room, req, now) => core.rematch(engine, room, req.user.id, now));
     }
 
@@ -111,7 +114,7 @@ function mount(api, ctx, engines = ENGINES) {
                 if (room.status === 'playing') core.tick(engine, room, now);
                 const idle = now - room.updatedAt;
                 if ((room.status === 'waiting' && idle > WAITING_TTL) || (room.status === 'playing' && idle > PLAYING_TTL)
-                    || (room.status === 'finished' && now - (room.finishedAt || room.updatedAt) > FINISHED_TTL) || !core.active(room).length) drop(room);
+                    || (room.status === 'finished' && now - (room.finishedAt || room.updatedAt) > FINISHED_TTL) || !humans(room).length) drop(room);
             } catch (error) {
                 console.error('[GAMES] tick failed:', error.message);
                 drop(room);

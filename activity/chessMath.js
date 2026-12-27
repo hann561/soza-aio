@@ -236,6 +236,52 @@ function tick(room, now, ctx) {
 }
 function onLeave(room) { if (room.g && !room.g.result) room.g.result = { type: 'left', winner: null }; }
 
+/* ===== bot: cari 2 lapis (langkahku + balasan terbaik lawan), nilai = materi + sedikit posisi ===== */
+const VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+function evalFor(board, color) {
+    let sc = 0;
+    for (let sq = 0; sq < 64; sq++) {
+        const pc = board[sq]; if (!pc) continue;
+        let v = VAL[pc[1]];
+        const r = sq >> 3, c = sq & 7, center = 3.5 - Math.max(Math.abs(r - 3.5), Math.abs(c - 3.5)) * 0.5;
+        if (pc[1] === 'N' || pc[1] === 'B') v += center * 8;
+        else if (pc[1] === 'P') v += center * 3 + (pc[0] === 'w' ? (6 - r) : (r - 1)) * 4;
+        sc += pc[0] === color ? v : -v;
+    }
+    return sc;
+}
+function chooseMove(pos) {
+    const color = pos.turn, moves = legalMoves(pos).filter((m) => !m.promo || m.promo === 'Q');
+    let bestM = null, bestS = -Infinity;
+    for (const m of moves) {
+        const after = applyMove(pos, m);
+        const replies = legalMoves(after);
+        let sc;
+        if (!replies.length) sc = inCheck(after, after.turn) ? 1e6 : 0;
+        else {
+            sc = Infinity;
+            for (const r of replies) { if (r.promo && r.promo !== 'Q') continue; const v = evalFor(applyMove(after, r).board, color); if (v < sc) sc = v; }
+        }
+        sc += Math.random() * 12;
+        if (sc > bestS) { bestS = sc; bestM = m; }
+    }
+    return bestM;
+}
+function bot(room, ids) {
+    const g = room.g; if (!g || g.result) return null;
+    const turnP = room.players[room.turn];
+    if (g.drawOffer) {
+        const target = room.players.find((p) => ids.includes(p.id) && p.id !== g.drawOffer && !p.left);
+        if (target) {
+            const side = sideOf(room, target.id);
+            return { id: target.id, action: { type: evalFor(g.pos.board, side) < -300 ? 'acceptDraw' : 'declineDraw' } };
+        }
+    }
+    if (!turnP || !ids.includes(turnP.id)) return null;
+    const m = chooseMove(g.pos);
+    return m ? { id: turnP.id, action: { type: 'move', from: m.from, to: m.to, promo: 'Q' } } : null;
+}
+
 function view(room, userId) {
     const g = room.g; if (!g) return {};
     const pos = g.pos, mover = room.players[room.turn];
@@ -252,4 +298,4 @@ function view(room, userId) {
     };
 }
 
-module.exports = { meta, start, act, tick, view, onLeave, legalMoves, applyMove, newPosition, inCheck, insufficient, attacked, sqName, CLOCK_MS, INC_MS };
+module.exports = { meta, start, act, tick, bot, view, onLeave, legalMoves, applyMove, newPosition, inCheck, insufficient, attacked, sqName, CLOCK_MS, INC_MS };
