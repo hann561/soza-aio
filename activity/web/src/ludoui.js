@@ -4,6 +4,7 @@ import { play, isMuted, toggleMute } from './sound.js';
 import { snakesDraw, snakesReset } from './snakesui.js';
 import { unoDraw, unoReset } from './unoui.js';
 import { chessDraw, chessReset } from './chessui.js';
+import { pieceSvg } from './chesspieces.js';
 import { pokerDraw, pokerReset } from './pokerui.js';
 import { monopolyDraw, monopolyReset } from './monopolyui.js';
 import { t, getLang, setLang, onLang, LANGS } from './i18n.js';
@@ -294,7 +295,8 @@ export function createLudo({ api, toast, sdk, onExit }) {
     L.room = v; L.rev = v.rev;
     L.screen = 'room';
     if (first || L.gen === 0 || L.polling !== L.id) { L.polling = L.id; pollRoom(); }
-    if (v.status === 'waiting') { L.hear = false; L.lastN = -1; L.holdTap = 0; L.built = false; clearTimeout(L.stepT); snakesReset(); unoReset(); chessReset(); pokerReset(); monopolyReset(); L.tkEls = {}; L.disp = {}; drawWaiting(); }
+    if (v.status === 'waiting' && L.game === 'chess' && v.you.playing) { L.hear = false; L.lastN = -1; chessReset(); L.built = false; drawGame(); }
+    else if (v.status === 'waiting') { L.hear = false; L.lastN = -1; L.holdTap = 0; L.built = false; clearTimeout(L.stepT); snakesReset(); unoReset(); chessReset(); pokerReset(); monopolyReset(); L.tkEls = {}; L.disp = {}; drawWaiting(); }
     else if (L.game === 'ludo') drawBoard();
     else drawGame();
   }
@@ -324,6 +326,7 @@ export function createLudo({ api, toast, sdk, onExit }) {
   }
   function switchGame(id) {
     if (id === L.game) return;
+    L.picking = false;
     L.game = id; L.lobby = null; L.rev = -1;
     drawLobby(); pollLobby(true);
   }
@@ -334,13 +337,23 @@ export function createLudo({ api, toast, sdk, onExit }) {
     if (hit) { L.game = hit.id; return openRoom(hit.room); }
     pollLobby(true);
   }
+  /** Catur: pilih warna (putih / acak / hitam) sebelum room dibuat. */
+  function drawChessPick() {
+    const go = async (color) => { const v = await call(P('create'), { color }); L.picking = false; if (v) { L.id = v.id; L.rev = -1; applyRoom(v); } else drawLobby(); };
+    const tile = (key, inner, label) => h('button', { class: `cpick ${key}`, onclick: () => go(key) }, h('span', { class: 'cpi', html: inner }), h('b', {}, label));
+    const hd = head(backBtn(() => { L.picking = false; drawLobby(); }), h('div', { class: 'llogo' }, t('g_chess')), globeBtn());
+    hd.style.position = 'relative'; hd.style.zIndex = 3;
+    put(hd, h('div', { class: 'cpickwrap' }, h('div', { class: 'cpanel' }, h('div', { class: 'cptitle' }, t('cPickTitle')),
+      h('div', { class: 'cpicks' }, tile('w', pieceSvg('wK'), t('cPickW')), tile('random', '<span class="cpq">?</span>', t('cPickR')), tile('k', pieceSvg('bK'), t('cPickB'))))));
+  }
   function drawLobby() {
     if (L.screen !== 'lobby') return;
+    if (L.picking) return;
     const lob = L.lobby;
     const kids = [head(backBtn(() => { stop(); onExit(); }), h('div', { class: 'llogo' }, t('games')), globeBtn()), gameTabs()];
     if (lob?.error) kids.push(h('div', { class: 'lcard lnote' }, lob.error));
     else {
-      kids.push(h('div', { class: 'lpanel' }, h('button', { class: 'lbtn orange big', onclick: async () => { const v = await call(P('create'), {}); if (v) { L.id = v.id; L.rev = -1; applyRoom(v); } } }, t('create'))));
+      kids.push(h('div', { class: 'lpanel' }, h('button', { class: 'lbtn orange big', onclick: async () => { if (L.game === 'chess') { L.picking = true; return drawChessPick(); } const v = await call(P('create'), {}); if (v) { L.id = v.id; L.rev = -1; applyRoom(v); } } }, t('create'))));
       const rooms = lob?.rooms || [];
       const pl = rooms.reduce((a, r) => a + r.players.length, 0);
       kids.push(h('div', { class: 'ltitle2 ltext' }, t('openRooms'), h('small', {}, t('roomsCount', { r: rooms.length, p: pl }))));
@@ -583,7 +596,7 @@ export function createLudo({ api, toast, sdk, onExit }) {
   }
 
   function drawGame() {
-    ({ uno: unoDraw, chess: chessDraw, poker: pokerDraw, monopoly: monopolyDraw }[L.game] || snakesDraw)({ h, put, head, backBtn, soundBtn, globeBtn, avatar, t, play, me, act, confirmLeave, winOverlay, toLobby, L, CSS, diceEl, pawnSvg, isMuted }, L.room);
+    ({ uno: unoDraw, chess: chessDraw, poker: pokerDraw, monopoly: monopolyDraw }[L.game] || snakesDraw)({ h, put, head, backBtn, soundBtn, globeBtn, avatar, t, play, me, act, confirmLeave, winOverlay, toLobby, L, CSS, diceEl, pawnSvg, isMuted, invite: () => { try { sdk?.commands?.openInviteDialog?.(); } catch { /* tidak didukung */ } } }, L.room);
     fitDesktop();
   }
 
