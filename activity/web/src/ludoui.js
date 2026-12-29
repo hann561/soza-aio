@@ -344,7 +344,7 @@ export function createLudo({ api, toast, sdk, onExit }) {
     const hd = head(backBtn(() => { L.picking = false; drawLobby(); }), h('div', { class: 'llogo' }, t('g_chess')), globeBtn());
     hd.style.position = 'relative'; hd.style.zIndex = 3;
     put(hd, h('div', { class: 'cpickwrap' }, h('div', { class: 'cpanel' }, h('div', { class: 'cptitle' }, t('cPickTitle')),
-      h('div', { class: 'cpicks' }, tile('w', pieceSvg('wK'), t('cPickW')), tile('random', '<span class="cpq">?</span>', t('cPickR')), tile('k', pieceSvg('bK'), t('cPickB'))))));
+      h('div', { class: 'cpicks' }, tile('w', pieceSvg('wKg'), t('cPickW')), tile('random', '<span class="cpq">?</span>', t('cPickR')), tile('k', pieceSvg('bKg'), t('cPickB'))))));
   }
   function drawLobby() {
     if (L.screen !== 'lobby') return;

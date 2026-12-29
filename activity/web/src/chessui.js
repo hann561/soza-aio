@@ -9,7 +9,8 @@ const fresh = () => ({ ready: false, lastN: -1, sel: null, promo: null, confirm:
 S = fresh();
 export function chessReset() { S.timers.forEach(clearTimeout); clearInterval(S.tick); S = fresh(); }
 
-function captured(board) {
+function captured(board, waiting) {
+  if (waiting) return { out: { w: [], b: [] }, diff: 0 };
   const left = { w: { ...START_COUNT }, b: { ...START_COUNT } };
   for (const p of board) if (p && p[1] !== 'K') left[p[0]][p[1]]--;
   // bidak yang hilang (dengan menghitung promosi sebagai bidak ekstra, hasilnya bisa negatif -> abaikan)
@@ -103,22 +104,26 @@ export function chessDraw(c, v) {
   // jam
   const clockEls = {};
   const strip = (pSide) => {
-    const idx = pSide === 'w' ? 0 : 1, p = v.players[idx];
-    const cap = captured(st.board), lead = pSide === 'w' ? cap.diff : -cap.diff;
+    const p = v.players.find((x) => !x.left && x.color === (pSide === 'w' ? 'w' : 'k'));
+    const cap = captured(st.board, st.waiting), lead = pSide === 'w' ? cap.diff : -cap.diff;
     const mineCaps = cap.out[pSide === 'w' ? 'b' : 'w'];
     const turn = playing && st.turn === pSide;
     const clk = h('div', { class: `cclk${turn ? ' on' : ''}` }, fmt(st.clock[pSide])); clockEls[pSide] = clk;
     return h('div', { class: 'cstrip' }, c.avatar(p ? { ...p, color: pSide === 'w' ? 'w' : 'k' } : { name: '?', color: 'w' }, 34),
-      h('div', { class: 'cnm' }, h('b', {}, p ? (p.id === mine ? t('you') : p.name) : ''),
+      h('div', { class: 'cnm' }, h('b', {}, p ? (p.id === mine ? t('you') : p.name) : (st.waiting ? t('cWaitOpp') : '')),
         h('div', { class: 'ccap' }, mineCaps.map((x) => h('span', { html: pieceSvg(x, 'sm') })), lead > 0 && h('em', {}, `+${lead}`))), clk);
   };
   const top = strip(flip ? 'w' : 'b'), bottom = strip(flip ? 'b' : 'w');
 
   const mover = v.players.find((p) => p.id === v.turnId);
-  const status = v.status === 'finished' ? '' : (st.check >= 0 && st.turn === side ? t('cCheck') : (myTurn ? t('yourTurn') : (mover ? t('turnOf', { n: mover.name }) : '')));
+  const waiting = v.status === 'waiting';
+  const status = waiting ? t('cWaitOpp') : v.status === 'finished' ? '' : (st.check >= 0 && st.turn === side ? t('cCheck') : (myTurn ? t('yourTurn') : (mover ? t('turnOf', { n: mover.name }) : '')));
   const offer = st.drawOffer;
   const canAct = playing && !!side;
-  const buttons = canAct && h('div', { class: 'cact' },
+  const waitBtns = waiting && h('div', { class: 'cact cwait' },
+    h('button', { class: 'lbtn blue sm', onclick: () => c.invite() }, t('invite')),
+    v.you.host && v.players.filter((p) => !p.left).length < v.max && h('button', { class: 'lbtn orange sm', onclick: () => c.act('addbot') }, t('addBot')));
+  const buttons = waitBtns || canAct && h('div', { class: 'cact' },
     offer && offer !== mine
       ? [h('span', { class: 'cofr' }, t('cOffer', { n: v.players.find((p) => p.id === offer)?.name || '' })), h('button', { class: 'lbtn green sm', onclick: () => act({ type: 'acceptDraw' }) }, t('cAccept')), h('button', { class: 'lbtn red sm', onclick: () => act({ type: 'declineDraw' }) }, t('cDecline'))]
       : [h('button', { class: 'lbtn blue sm', disabled: !!offer, onclick: () => act({ type: 'offerDraw' }) }, offer ? t('cOffered') : t('cDrawBtn')), h('button', { class: 'lbtn red sm', onclick: () => { S.confirm = true; redraw(); } }, t('cResign'))]);
