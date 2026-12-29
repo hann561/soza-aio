@@ -5,9 +5,16 @@ const START_COUNT = { P: 8, N: 2, B: 2, R: 2, Q: 1 };
 const fmt = (ms) => { const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, '0')}`; };
 
 let S;
-const fresh = () => ({ ready: false, lastN: -1, sel: null, promo: null, confirm: false, timers: [], tick: 0, at: 0, st: null, prevStatus: null, prevTurn: null, mateN: -1, mateShown: -1, mateAt: 0, ev: '', evAt: 0 });
+const fresh = () => ({ ready: false, lastN: -1, sel: null, promo: null, confirm: false, timers: [], tick: 0, at: 0, st: null, prevStatus: null, prevTurn: null, mateN: -1, mateShown: -1, mateAt: 0, ev: '', evAt: 0, view: null, menu: false, prevN: 0 });
 S = fresh();
 export function chessReset() { S.timers.forEach(clearTimeout); clearInterval(S.tick); S = fresh(); }
+
+const dec = (str) => [...str].map((ch) => (ch === '.' ? null : (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase()));
+const ICON = {
+  list: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 6h2v2H4zm5 0h11v2H9zM4 11h2v2H4zm5 0h11v2H9zM4 16h2v2H4zm5 0h11v2H9z" fill="currentColor"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  next: '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
 
 function captured(board, waiting) {
   if (waiting) return { out: { w: [], b: [] }, diff: 0 };
@@ -40,6 +47,14 @@ export function chessDraw(c, v) {
   S.st = st; S.at = Date.now();
   const side = st.side, flip = side === 'b', myTurn = playing && v.turnId === mine && !!side;
   const last = st.last, isNew = last && last.n !== S.lastN;
+  // riwayat: S.view = null (posisi sekarang) atau jumlah langkah yang sudah dimainkan pada posisi yang sedang dilihat
+  const nMoves = st.moves.length, hist = st.hist || [], histOk = hist.length === nMoves + 1 && nMoves > 0;
+  if (nMoves < S.prevN || !histOk || (S.view !== null && S.view >= nMoves)) S.view = null;
+  S.prevN = nMoves;
+  const viewing = S.view !== null;
+  const dispBoard = viewing ? dec(hist[S.view]) : st.board;
+  const dMv = viewing ? st.histMv?.[S.view] : null;
+  const dLast = viewing ? (dMv ? { from: dMv[0], to: dMv[1] } : null) : last;
   if (isNew) {
     S.lastN = last.n; S.sel = null; S.promo = null;
     if (S.ready) {
@@ -54,7 +69,7 @@ export function chessDraw(c, v) {
     S.timers.push(setTimeout(() => { S.mateShown = last.n; endSound(); if (c.L?.room) chessDraw(c, c.L.room); }, 2400));
   }
   const holdEnd = mate && S.mateN === last.n && S.mateShown !== last.n;
-  const mateSq = mate ? st.board.indexOf(`${st.turn}K`) : -1;
+  const mateSq = mate && !viewing ? st.board.indexOf(`${st.turn}K`) : -1;
   if (S.ready) {
     if (v.status === 'finished' && S.prevStatus !== 'finished') { if (!holdEnd) endSound(); }
     else if (myTurn && S.prevTurn !== mine) c.play('turn', 250);
@@ -66,7 +81,7 @@ export function chessDraw(c, v) {
   const pos = (sq) => (flip ? [7 - (sq >> 3), 7 - (sq & 7)] : [sq >> 3, sq & 7]);
   const redraw = () => chessDraw(c, c.L.room);
   const tap = (sq) => {
-    if (!side || !playing) return;
+    if (!side || !playing || viewing) return;
     const piece = st.board[sq];
     if (myTurn && S.sel !== null && (st.legal[S.sel] || []).includes(sq)) {
       if (st.promos.includes(`${S.sel}-${sq}`)) { S.promo = { from: S.sel, to: sq }; return redraw(); }
@@ -78,23 +93,23 @@ export function chessDraw(c, v) {
 
   // papan
   const board = h('div', { class: 'cboard' });
-  const hint = new Set(S.sel !== null ? (st.legal[S.sel] || []) : []);
+  const hint = new Set(S.sel !== null && !viewing ? (st.legal[S.sel] || []) : []);
   for (let sq = 0; sq < 64; sq++) {
-    const [r, col] = pos(sq), p = st.board[sq];
+    const [r, col] = pos(sq), p = dispBoard[sq];
     const dark = (r + col) % 2 === 1;
     const cls = ['csq', dark ? 'dk' : 'lt'];
-    if (last && (sq === last.from || sq === last.to)) cls.push('lm');
-    if (S.sel === sq) cls.push('sel');
-    if (st.check === sq || sq === mateSq) cls.push('chk');
+    if (dLast && (sq === dLast.from || sq === dLast.to)) cls.push('lm');
+    if (S.sel === sq && !viewing) cls.push('sel');
+    if ((!viewing && st.check === sq) || sq === mateSq) cls.push('chk');
     const kids = [];
     if (col === 0) kids.push(h('i', { class: 'crk' }, String(8 - (flip ? 7 - r : r))));
     if (r === 7) kids.push(h('i', { class: 'cfl' }, 'abcdefgh'[flip ? 7 - col : col]));
     if (hint.has(sq)) kids.push(h('span', { class: p ? 'cring' : 'cdot' }));
     if (p) {
       const pc = h('div', { class: 'cp', html: pieceSvg(p) });
-      if (isNew && S.ready && sq === last.to) { const [fr, fc] = pos(last.from); pc.style.setProperty('--dx', `${(fc - col) * 100}%`); pc.style.setProperty('--dy', `${(fr - r) * 100}%`); pc.classList.add('slide'); }
+      if (isNew && S.ready && !viewing && sq === last.to) { const [fr, fc] = pos(last.from); pc.style.setProperty('--dx', `${(fc - col) * 100}%`); pc.style.setProperty('--dy', `${(fr - r) * 100}%`); pc.classList.add('slide'); }
       if (sq === mateSq) { pc.style.setProperty('--dir', col >= 4 ? '-1' : '1'); pc.classList.add(holdEnd ? 'cfall' : 'cfell'); }
-      if (isNew && S.ready && !mate && st.check === sq) pc.classList.add('cshock');
+      if (isNew && S.ready && !viewing && !mate && st.check === sq) pc.classList.add('cshock');
       kids.push(pc);
     }
     const el = h('div', { class: cls.join(' '), style: `grid-row:${r + 1};grid-column:${col + 1}`, onclick: () => tap(sq) }, kids);
@@ -105,7 +120,7 @@ export function chessDraw(c, v) {
   const clockEls = {};
   const strip = (pSide) => {
     const p = v.players.find((x) => !x.left && x.color === (pSide === 'w' ? 'w' : 'k'));
-    const cap = captured(st.board, st.waiting), lead = pSide === 'w' ? cap.diff : -cap.diff;
+    const cap = captured(dispBoard, st.waiting), lead = pSide === 'w' ? cap.diff : -cap.diff;
     const mineCaps = cap.out[pSide === 'w' ? 'b' : 'w'];
     const turn = playing && st.turn === pSide;
     const clk = h('div', { class: `cclk${turn ? ' on' : ''}` }, fmt(st.clock[pSide])); clockEls[pSide] = clk;
@@ -123,11 +138,37 @@ export function chessDraw(c, v) {
   const waitBtns = waiting && h('div', { class: 'cact cwait' },
     h('button', { class: 'lbtn blue sm', onclick: () => c.invite() }, t('invite')),
     v.you.host && v.players.filter((p) => !p.left).length < v.max && h('button', { class: 'lbtn orange sm', onclick: () => c.act('addbot') }, t('addBot')));
-  const buttons = waitBtns || canAct && h('div', { class: 'cact' },
-    offer && offer !== mine
-      ? [h('span', { class: 'cofr' }, t('cOffer', { n: v.players.find((p) => p.id === offer)?.name || '' })), h('button', { class: 'lbtn green sm', onclick: () => act({ type: 'acceptDraw' }) }, t('cAccept')), h('button', { class: 'lbtn red sm', onclick: () => act({ type: 'declineDraw' }) }, t('cDecline'))]
-      : [h('button', { class: 'lbtn blue sm', disabled: !!offer, onclick: () => act({ type: 'offerDraw' }) }, offer ? t('cOffered') : t('cDrawBtn')), h('button', { class: 'lbtn red sm', onclick: () => { S.confirm = true; redraw(); } }, t('cResign'))]);
-  const moves = h('div', { class: 'cmoves' }, st.moves.map((m, i) => h('span', { class: i === st.moves.length - 1 ? 'cur' : '' }, i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m)));
+  const offerBox = canAct && offer && offer !== mine && h('div', { class: 'cact' },
+    h('span', { class: 'cofr' }, t('cOffer', { n: v.players.find((p) => p.id === offer)?.name || '' })),
+    h('button', { class: 'lbtn green sm', onclick: () => act({ type: 'acceptDraw' }) }, t('cAccept')),
+    h('button', { class: 'lbtn red sm', onclick: () => act({ type: 'declineDraw' }) }, t('cDecline')));
+  const buttons = waitBtns || offerBox;
+
+  // daftar langkah (bisa diklik: lompat ke posisi setelah langkah itu)
+  const shown = viewing ? S.view : nMoves;
+  const goto = (p) => { S.view = p >= nMoves ? null : Math.max(0, p); S.sel = null; c.play('step', 120); redraw(); };
+  const fig = (san, i) => {
+    const m = /^[NBRQK]/.test(san) ? san[0] : null;
+    return m ? [h('span', { class: 'cfig', html: pieceSvg((i % 2 === 0 ? 'w' : 'b') + m, 'sm') }), san.slice(1)] : san;
+  };
+  const moveEls = [];
+  st.moves.forEach((m, i) => {
+    if (i % 2 === 0) moveEls.push(h('span', { class: 'cmn' }, `${i / 2 + 1}.`));
+    moveEls.push(h('button', { class: `cmv${i + 1 === shown ? ' cur' : ''}`, onclick: () => goto(i + 1) }, fig(m, i)));
+  });
+  const moves = h('div', { class: 'cmoves' }, moveEls);
+
+  // bilah bawah: Pilihan / Mundur / Maju
+  const hasMenu = canAct;
+  const navBtn = (cls, icon, label, on, disabled) => h('button', { class: `cnb ${cls}`, disabled: !!disabled, onclick: on }, h('span', { class: 'cni', html: icon }), h('b', {}, label));
+  const nav = h('div', { class: 'cnav' },
+    navBtn('opt', ICON.list, t('cOpt'), () => { S.menu = !S.menu; redraw(); }, !hasMenu),
+    navBtn('prv', ICON.prev, t('cPrevMv'), () => goto(shown - 1), !histOk || shown <= 0),
+    navBtn('nxt', ICON.next, t('cNextMv'), () => goto(shown + 1), !viewing));
+  const menu = S.menu && hasMenu && h('div', { class: 'cmenu' },
+    h('button', { class: 'lbtn blue sm', disabled: !!offer, onclick: () => { S.menu = false; act({ type: 'offerDraw' }); } }, offer ? t('cOffered') : t('cDrawBtn')),
+    h('button', { class: 'lbtn red sm', onclick: () => { S.menu = false; S.confirm = true; redraw(); } }, t('cResign')));
+  const live = viewing && h('div', { class: 'cviewing' }, t('cViewing'), h('button', { class: 'lbtn blue sm', onclick: () => goto(nMoves) }, t('cLive')));
 
   const promoBox = S.promo && h('div', { class: 'lwin' }, h('div', { class: 'lwincard' }, h('div', { class: 'ltitle' }, t('cPromote')),
     h('div', { class: 'cpromo' }, ['Q', 'R', 'B', 'N'].map((k) => h('button', { class: 'cpb', html: pieceSvg(side + k), onclick: () => { const m = S.promo; S.promo = null; act({ type: 'move', from: m.from, to: m.to, promo: k }); } }))),
@@ -144,9 +185,10 @@ export function chessDraw(c, v) {
 
   c.put(
     c.head(c.backBtn(() => c.confirmLeave(v)), h('div', { class: 'lcenter' }, h('div', { class: 'llogo sm' }, t('g_chess'))), h('div', { class: 'lbtns' }, c.soundBtn(), c.globeBtn())),
-    h('div', { class: 'lgrid' }, h('div', { class: 'lmain' }, top, board, bottom), h('div', { class: 'lside' }, h('div', { class: 'lfoot ltext' }, status), buttons, moves)),
-    promoBox, confirm, end);
-  const mv = document.querySelector('#ludo .cmoves'); if (mv) mv.scrollLeft = mv.scrollWidth;
+    h('div', { class: 'lgrid cgrid' }, h('div', { class: 'lmain' }, moves, top, board, bottom), h('div', { class: 'lside' }, live || h('div', { class: 'lfoot ltext' }, status), buttons)),
+    nav, menu, promoBox, confirm, end);
+  const mv = document.querySelector('#ludo .cmoves');
+  if (mv) { const cur = mv.querySelector('.cur'); mv.scrollLeft = viewing && cur ? cur.offsetLeft - mv.clientWidth / 2 + cur.clientWidth / 2 : mv.scrollWidth; }
 
   // jam berjalan (lokal, dikoreksi tiap data baru dari server)
   clearInterval(S.tick);
