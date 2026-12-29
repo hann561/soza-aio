@@ -7,7 +7,7 @@
  * Kursi room: 'w' (putih, jalan duluan) dan 'k' (hitam).
  */
 
-const meta = { id: 'chess', name: 'Chess', min: 2, max: 2, colors: ['w', 'k'], turnMs: 600000 };
+const meta = { id: 'chess', name: 'Chess', min: 2, max: 2, colors: ['w', 'k'], turnMs: 600000, autoStart: true, chooseSide: true };
 
 const CLOCK_MS = 10 * 60 * 1000;
 const INC_MS = 5000;
@@ -283,7 +283,16 @@ function bot(room, ids) {
 }
 
 function view(room, userId) {
-    const g = room.g; if (!g) return {};
+    const g = room.g;
+    if (!g) {
+        // Ruang tunggu: papan langsung tampil, tetapi hanya bidakku; bidak lawan baru muncul setelah lawan bergabung.
+        const me = room.players.find((p) => p.id === userId && !p.left);
+        const side = me ? (me.color === 'w' ? 'w' : 'b') : null;
+        return {
+            board: newPosition().board.map((pc) => (side && pc && pc[0] === side ? pc : null)), turn: 'w', side, legal: {}, promos: [],
+            clock: { w: CLOCK_MS, b: CLOCK_MS }, running: false, check: -1, last: null, moves: [], drawOffer: null, result: null, waiting: true
+        };
+    }
     const pos = g.pos, mover = room.players[room.turn];
     const mySide = room.players[0]?.id === userId ? 'w' : (room.players[1]?.id === userId ? 'b' : null);
     const myTurn = room.status === 'playing' && mover && mover.id === userId;

@@ -73,6 +73,10 @@ function mount(api, ctx, engines = ENGINES) {
             const n = (counters.get(key) || 0) + 1;
             counters.set(key, n);
             const room = core.createRoom(engine, { id: crypto.randomBytes(4).toString('hex'), name: `${engine.meta.name} #${n}`, user: me(req), now: Date.now() });
+            if (engine.meta.chooseSide) {
+                const c = req.body?.color;
+                room.players[0].color = c === 'k' ? 'k' : c === 'random' ? (crypto.randomInt(0, 2) ? 'w' : 'k') : 'w';
+            }
             room.key = key;
             rooms.set(room.id, room);
             res.json(core.view(engine, room, req.user.id, Date.now()));

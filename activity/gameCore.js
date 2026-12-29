@@ -26,7 +26,13 @@ function join(engine, room, user, now) {
     const free = engine.meta.colors.find((c) => !active(room).some((p) => p.color === c));
     room.players.push({ id: user.id, name: user.name, avatar: user.avatar, color: free, left: false, missed: 0 });
     stamp(room, now);
+    autoStart(engine, room, now);
     return { ok: true };
+}
+
+/** Game seperti catur: begitu lawan masuk, langsung mulai (tanpa tombol mulai). */
+function autoStart(engine, room, now) {
+    if (engine.meta.autoStart && room.status === 'waiting' && active(room).length >= engine.meta.min) start(engine, room, room.hostId, now);
 }
 
 function setColor(engine, room, userId, color, now) {
@@ -102,6 +108,7 @@ function addBot(engine, room, userId, now) {
     const free = engine.meta.colors.find((c) => !active(room).some((p) => p.color === c));
     room.players.push(bots.newBot(room, free));
     stamp(room, now);
+    autoStart(engine, room, now);
     return { ok: true };
 }
 
@@ -172,6 +179,11 @@ function rematch(engine, room, userId, now) {
     room.players = room.players.filter((p) => !p.left);
     room.status = 'waiting'; room.winner = null; room.g = null; room.deadline = 0;
     for (const p of room.players) p.missed = 0;
+    if (engine.meta.autoStart && room.players.length >= engine.meta.min) {
+        // main lagi: tukar warna lalu langsung mulai
+        if (room.players.length === 2) { const [a, b] = room.players; [a.color, b.color] = [b.color, a.color]; }
+        return start(engine, room, userId, now);
+    }
     stamp(room, now);
     return { ok: true };
 }
