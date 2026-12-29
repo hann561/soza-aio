@@ -279,7 +279,8 @@ async function claimDaily(userId, today, amountForStreak) {
     const last = existing?.lastDailyDay ?? -1;
     if (last >= today) return { claimed: false };
 
-    const streak = last === today - 1 ? (existing.dailyStreak || 0) + 1 : 1;
+    // Streak tidak pernah reset: tiap klaim menambah 1, berapa pun hari yang terlewat.
+    const streak = (existing?.dailyStreak || 0) + 1;
     const amount = amountForStreak(streak);
 
     await ensureAccount(userId);

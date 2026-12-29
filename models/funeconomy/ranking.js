@@ -78,7 +78,8 @@ const money = {
 };
 
 // Streak daily hanya dihitung kalau masih aktif (klaim terakhir hari ini atau kemarin).
-const activeStreak = (today) => ({ dailyStreak: { $gt: 0 }, lastDailyDay: { $gte: today - 1 } });
+// Streak tidak pernah reset (lihat claimDaily), jadi semua yang punya streak ikut peringkat.
+const activeStreak = () => ({ dailyStreak: { $gt: 0 } });
 
 const daily = {
     async top({ scope, guildId, limit, today }) {
