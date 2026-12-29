@@ -71,7 +71,7 @@ const CATEGORIES = {
         name: 'Daily Streak', desc: 'Leaderboard for the current highest daily streak.', emoji: '📅',
         statLabel: 'Streak', rowLabel: 'streak', model: FunEconomy, fe: true,
         stages: () => [
-            { $match: { dailyStreak: { $gt: 0 }, lastDailyDay: { $gte: dayNumber() - 1 } } },
+            { $match: { dailyStreak: { $gt: 0 } } }, // streak tidak pernah reset
             { $project: { uid: '$userId', v: '$dailyStreak' } }
         ]
     },
