@@ -579,8 +579,8 @@ html[data-app="hub"] #app, html[data-app="ludo"] #app, html[data-app="hub"] #toh
 .cpick.w .cpi { background: #fff; }
 .cpick.k .cpi { background: #000; }
 .cpick.random .cpi { background: linear-gradient(90deg, #fff 0 50%, #000 50% 100%); }
-.cpick .cpi svg { width: 70%; height: 70%; }
-.cpick .cpq { font-size: 40px; font-weight: 900; color: #fff; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; line-height: 1; }
+.cpick .cpi svg, .cpick .cpi img { width: 70%; height: 70%; }
+.cpick .cpq { font-size: 62px; font-weight: 900; color: #000; -webkit-text-stroke: 7px #fff; paint-order: stroke fill; line-height: 1; }
 .cpick:active .cpi { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
 .cpick:hover .cpi, .cpick:focus-visible .cpi { box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3), 0 0 0 4px #8fd24a; }
 .cact.cwait { display: flex; gap: 8px; flex-wrap: wrap; }
