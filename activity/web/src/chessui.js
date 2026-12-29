@@ -5,7 +5,7 @@ const START_COUNT = { P: 8, N: 2, B: 2, R: 2, Q: 1 };
 const fmt = (ms) => { const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, '0')}`; };
 
 let S;
-const fresh = () => ({ ready: false, lastN: -1, sel: null, promo: null, confirm: false, timers: [], tick: 0, at: 0, st: null, prevStatus: null, prevTurn: null, mateN: -1, mateShown: -1, mateAt: 0, ev: '', evAt: 0, view: null, menu: false, prevN: 0 });
+const fresh = () => ({ ready: false, lastN: -1, sel: null, promo: null, confirm: false, timers: [], tick: 0, at: 0, st: null, prevStatus: null, prevTurn: null, mateN: -1, mateShown: -1, mateAt: 0, ev: '', evAt: 0, anim: null, view: null, menu: false, prevN: 0 });
 S = fresh();
 export function chessReset() { S.timers.forEach(clearTimeout); clearInterval(S.tick); S = fresh(); }
 
@@ -107,6 +107,8 @@ export function chessDraw(c, v) {
     if (hint.has(sq)) kids.push(h('span', { class: p ? 'cring' : 'cdot' }));
     if (p) {
       const pc = h('div', { class: 'cp', html: pieceSvg(p) });
+      const an = S.anim, slideTo = an ? (an.rev ? an.from : an.to) : -1, slideFrom = an ? (an.rev ? an.to : an.from) : -1;
+      if (an && sq === slideTo) { const [fr, fc] = pos(slideFrom); pc.style.setProperty('--dx', `${(fc - col) * 100}%`); pc.style.setProperty('--dy', `${(fr - r) * 100}%`); pc.classList.add('slide'); }
       if (isNew && S.ready && !viewing && sq === last.to) { const [fr, fc] = pos(last.from); pc.style.setProperty('--dx', `${(fc - col) * 100}%`); pc.style.setProperty('--dy', `${(fr - r) * 100}%`); pc.classList.add('slide'); }
       if (sq === mateSq) { pc.style.setProperty('--dir', col >= 4 ? '-1' : '1'); pc.classList.add(holdEnd ? 'cfall' : 'cfell'); }
       if (isNew && S.ready && !viewing && !mate && st.check === sq) pc.classList.add('cshock');
@@ -115,6 +117,8 @@ export function chessDraw(c, v) {
     const el = h('div', { class: cls.join(' '), style: `grid-row:${r + 1};grid-column:${col + 1}`, onclick: () => tap(sq) }, kids);
     board.append(el);
   }
+
+  S.anim = null; // animasi maju/mundur hanya sekali
 
   // jam
   const clockEls = {};
@@ -146,7 +150,15 @@ export function chessDraw(c, v) {
 
   // daftar langkah (bisa diklik: lompat ke posisi setelah langkah itu)
   const shown = viewing ? S.view : nMoves;
-  const goto = (p) => { S.view = p >= nMoves ? null : Math.max(0, p); S.sel = null; c.play('step', 120); redraw(); };
+  const goto = (p) => {
+    const target = Math.min(nMoves, Math.max(0, p));
+    // satu langkah maju/mundur: bidak yang bersangkutan digeser seperti jalan biasa (mundur = jalan terbalik)
+    const mvs = st.histMv || [];
+    if (target === shown + 1 && mvs[target]) S.anim = { from: mvs[target][0], to: mvs[target][1], rev: false };
+    else if (target === shown - 1 && mvs[shown]) S.anim = { from: mvs[shown][0], to: mvs[shown][1], rev: true };
+    else S.anim = null;
+    S.view = target >= nMoves ? null : target; S.sel = null; c.play('step', 120); redraw();
+  };
   const fig = (san, i) => {
     const m = /^[NBRQK]/.test(san) ? san[0] : null;
     return m ? [h('span', { class: 'cfig', html: pieceSvg((i % 2 === 0 ? 'w' : 'b') + m, 'sm') }), san.slice(1)] : san;
