@@ -169,13 +169,16 @@ function toSan(pos, m, legal, after) {
     return s;
 }
 
+/** Papan -> 64 huruf (putih HURUF BESAR, hitam huruf kecil, kosong '.') untuk riwayat langkah. */
+const encBoard = (board) => board.map((p) => (p ? (p[0] === 'w' ? p[1] : p[1].toLowerCase()) : '.')).join('');
+
 /* ===== antarmuka engine untuk gameCore ===== */
 const sideOf = (room, id) => (room.players[0].id === id ? 'w' : 'b');
 const colorOf = (side) => (side === 'w' ? 0 : 1);
 
 function start(room, now) {
     const pos = newPosition();
-    room.g = { pos, clock: { w: CLOCK_MS, b: CLOCK_MS }, since: now, moves: [], last: null, eventN: 0, rep: { [posKey(pos)]: 1 }, drawOffer: null, result: null };
+    room.g = { pos, clock: { w: CLOCK_MS, b: CLOCK_MS }, since: now, moves: [], last: null, eventN: 0, rep: { [posKey(pos)]: 1 }, drawOffer: null, result: null, hist: [{ b: encBoard(pos.board), f: -1, t: -1 }] };
     room.turn = 0;
     room.deadline = now + CLOCK_MS;
 }
@@ -216,6 +219,7 @@ function act(room, userId, action, now, ctx) {
     const san = toSan(pos, m, legal, after);
     g.pos = after; g.drawOffer = null;
     g.moves.push(san);
+    (g.hist = g.hist || []).push({ b: encBoard(after.board), f: m.from, t: m.to });
     g.last = { n: ++g.eventN, from: m.from, to: m.to, piece: m.piece, capture: !!m.capture, castle: m.castle || null, promo: m.promo || null, check: /[+#]$/.test(san), san };
     const key = posKey(after); g.rep[key] = (g.rep[key] || 0) + 1;
     const replies = legalMoves(after);
@@ -305,7 +309,8 @@ function view(room, userId) {
     return {
         board: pos.board, turn: turnSide, side: mySide, legal, promos: [...new Set(promos)], clock, running: room.status === 'playing',
         check: room.status === 'playing' && inCheck(pos, turnSide) ? kingSq(pos.board, turnSide) : -1,
-        last: g.last, moves: g.moves, drawOffer: g.drawOffer, result: g.result
+        last: g.last, moves: g.moves, drawOffer: g.drawOffer, result: g.result,
+        hist: (g.hist || []).map((x) => x.b), histMv: (g.hist || []).map((x) => (x.f < 0 ? null : [x.f, x.t]))
     };
 }
 
